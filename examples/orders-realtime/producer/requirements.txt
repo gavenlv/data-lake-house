@@ -1,0 +1,2 @@
+# 生产发布前建议用 pip-compile --generate-hashes 生成带哈希的完整锁文件
+google-cloud-pubsub==2.44.1

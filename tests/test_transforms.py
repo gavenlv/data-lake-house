@@ -8,6 +8,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipelines" / "stre
 
 from transforms import (  # noqa: E402
     DEFAULT_CLICKHOUSE_SHARDS,
+    MAX_EVENT_ID_LENGTH,
+    MAX_EVENT_TYPE_LENGTH,
+    MAX_PAYLOAD_BYTES,
+    MAX_SOURCE_LENGTH,
     ParseError,
     parse_event,
     shard_key,
@@ -104,6 +108,32 @@ class ParseEventTest(unittest.TestCase):
             payload = {"event_id": "e-1", "event_type": "click", "ts": bad_ts}
             with self.subTest(ts=bad_ts), self.assertRaises(ParseError):
                 parse_event(json.dumps(payload))
+
+    def test_rejects_oversized_fields(self):
+        base = {"event_id": "e-1", "event_type": "click", "ts": 1734652800}
+        cases = [
+            {**base, "event_id": "x" * (MAX_EVENT_ID_LENGTH + 1)},
+            {**base, "event_type": "x" * (MAX_EVENT_TYPE_LENGTH + 1)},
+            {**base, "source": "x" * (MAX_SOURCE_LENGTH + 1)},
+            {**base, "payload": "x" * (MAX_PAYLOAD_BYTES + 1)},
+        ]
+        for payload in cases:
+            with self.assertRaises(ParseError):
+                parse_event(json.dumps(payload))
+
+    def test_accepts_fields_at_limits(self):
+        event = parse_event(
+            json.dumps(
+                {
+                    "event_id": "x" * MAX_EVENT_ID_LENGTH,
+                    "event_type": "y" * MAX_EVENT_TYPE_LENGTH,
+                    "ts": 1734652800,
+                    "source": "s" * MAX_SOURCE_LENGTH,
+                    "payload": "p" * MAX_PAYLOAD_BYTES,
+                }
+            )
+        )
+        self.assertEqual(len(event["event_id"]), MAX_EVENT_ID_LENGTH)
 
 
 class ShardKeyTest(unittest.TestCase):

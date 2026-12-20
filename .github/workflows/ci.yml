@@ -34,11 +34,21 @@ jobs:
       - name: Terraform format
         run: terraform fmt -check -recursive infra
 
-      - name: Helm lint
-        run: helm lint charts/clickhouse
+      - name: Terraform validate
+        run: |
+          terraform -chdir=infra init -backend=false -input=false
+          terraform -chdir=infra validate -no-color
 
-      - name: Helm template render
-        run: helm template clickhouse charts/clickhouse > /dev/null
+      - name: Helm lint (default + prod)
+        run: |
+          helm lint charts/clickhouse
+          helm lint charts/clickhouse -f charts/clickhouse/values-prod.yaml
+
+      - name: Helm template render (default + prod)
+        run: |
+          helm template clickhouse charts/clickhouse > /dev/null
+          helm template clickhouse charts/clickhouse -f charts/clickhouse/values-prod.yaml > /dev/null
 
       - name: Image tag/digest check
         run: python scripts/check-images.py charts/clickhouse/values.yaml
+        # 执行 `make pin-images` 并提交 digest 后，可在仓库变量中设 REQUIRE_DIGEST=1 开启严格门禁

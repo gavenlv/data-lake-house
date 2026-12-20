@@ -21,10 +21,10 @@ locals {
     "workflows.googleapis.com",
   ]
 
-  topic_events      = "${local.name_prefix}-events-raw"
-  topic_dlq         = "${local.name_prefix}-events-dlq"
-  subscription      = "${local.name_prefix}-events-stream"
-  subscription_dlq  = "${local.name_prefix}-events-dlq-sub"
+  topic_events             = "${local.name_prefix}-events-raw"
+  topic_dlq                = "${local.name_prefix}-events-dlq"
+  subscription             = "${local.name_prefix}-events-stream"
+  subscription_dlq         = "${local.name_prefix}-events-dlq-sub"
   clickhouse_secret        = "${local.name_prefix}-clickhouse-password"
   clickhouse_reader_secret = "${local.name_prefix}-clickhouse-reader-password"
 }

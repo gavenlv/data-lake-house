@@ -1,0 +1,76 @@
+# 生产形态的订单事件发布器（持续流量）。部署前按 docs/training/06-e2e-orders-production 准备：
+#   1) GSA orders-producer 并授予 roles/pubsub.publisher
+#   2) Workload Identity 绑定 lakehouse/orders-producer -> GSA
+#   3) 构建镜像并替换下方 image
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: orders-producer
+  namespace: lakehouse
+  annotations:
+    iam.gke.io/gcp-service-account: orders-producer@PROJECT_ID.iam.gserviceaccount.com
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-producer
+  namespace: lakehouse
+  labels:
+    app.kubernetes.io/name: orders-producer
+    app.kubernetes.io/part-of: lakehouse
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: orders-producer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: orders-producer
+        app.kubernetes.io/part-of: lakehouse
+    spec:
+      serviceAccountName: orders-producer
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: producer
+          image: asia-east1-docker.pkg.dev/PROJECT_ID/lakehouse/orders-producer:1.0.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - --project=$(PROJECT_ID)
+            - --topic=$(TOPIC)
+            - --orders=0
+            - --rate=$(ORDERS_PER_SECOND)
+            - --refund-rate=0.05
+            - --cancel-rate=0.02
+          env:
+            - name: PROJECT_ID
+              value: PROJECT_ID
+            - name: TOPIC
+              value: lakehouse-prod-events-raw
+            - name: ORDERS_PER_SECOND
+              value: "100"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

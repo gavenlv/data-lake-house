@@ -37,6 +37,7 @@ resource "google_pubsub_subscription" "events_stream" {
 
   ack_deadline_seconds       = 60
   retain_acked_messages      = false
+  enable_message_ordering    = true
   message_retention_duration = "604800s"
 
   expiration_policy {
