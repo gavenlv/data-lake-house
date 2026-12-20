@@ -1,0 +1,4 @@
+# Dataflow worker 依赖：版本精确锁定，CI 用 pip-audit 做 CVE 门禁
+# 生产发布建议进一步执行 pip-compile --generate-hashes 生成带哈希的锁文件
+apache-beam[gcp]==2.78.0
+clickhouse-connect==1.14.0

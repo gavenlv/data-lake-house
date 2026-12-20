@@ -1,0 +1,79 @@
+{{- $fullname := include "clickhouse.fullname" . -}}
+{{- $shards := int .Values.server.shards -}}
+{{- $replicas := int .Values.server.replicas -}}
+{{- $keeperReplicas := int .Values.keeper.replicas -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-server-config
+  labels:
+    {{- include "clickhouse.labels" (dict "chart" .Chart "name" .Chart.Name "release" .Release.Name "releaseService" .Release.Service "component" "server") | nindent 4 }}
+data:
+  # 挂载为 /etc/clickhouse-server/config.d/lakehouse.xml，与镜像默认 config.xml 合并
+  config.xml: |
+    <clickhouse>
+      <listen_host>0.0.0.0</listen_host>
+      <max_server_memory_usage_to_ram_ratio>0.8</max_server_memory_usage_to_ram_ratio>
+      <remote_servers>
+        <{{ .Values.clusterName }}>
+          {{- range $shard := until $shards }}
+          <shard>
+            <internal_replication>true</internal_replication>
+            {{- range $replica := until $replicas }}
+            {{- $ordinal := add (mul $shard $replicas) $replica }}
+            <replica>
+              <host>{{ $fullname }}-server-{{ $ordinal }}.{{ $fullname }}-server-headless.{{ $.Release.Namespace }}.svc.cluster.local</host>
+              <port>9000</port>
+            </replica>
+            {{- end }}
+          </shard>
+          {{- end }}
+        </{{ .Values.clusterName }}>
+      </remote_servers>
+      <zookeeper>
+        {{- range $k := until $keeperReplicas }}
+        <node>
+          <host>{{ $fullname }}-keeper-{{ $k }}.{{ $fullname }}-keeper-headless.{{ $.Release.Namespace }}.svc.cluster.local</host>
+          <port>9181</port>
+        </node>
+        {{- end }}
+      </zookeeper>
+      <macros>
+        <shard from_env="CH_SHARD"/>
+        <replica from_env="CH_REPLICA"/>
+        <cluster>{{ .Values.clusterName }}</cluster>
+      </macros>
+      <distributed_ddl>
+        <path>/clickhouse/task_queue/ddl</path>
+      </distributed_ddl>
+    </clickhouse>
+
+  # 业务用户：密码只从容器环境变量注入（来源 Kubernetes Secret）
+  users-lakehouse.xml: |
+    <clickhouse>
+      <users>
+        <{{ .Values.server.password.user }}>
+          <password from_env="CH_LAKEHOUSE_PASSWORD"/>
+          <networks>
+            <ip>::/0</ip>
+          </networks>
+          <profile>default</profile>
+          <quota>default</quota>
+          <access_management>0</access_management>
+        </{{ .Values.server.password.user }}>
+      </users>
+    </clickhouse>
+
+  # 锁定镜像自带的 default 用户，仅允许本机（避免空密码暴露到网络）
+  users-default.xml: |
+    <clickhouse>
+      <users>
+        <default>
+          <password replace="replace"></password>
+          <networks replace="replace">
+            <ip>127.0.0.1</ip>
+            <ip>::1</ip>
+          </networks>
+        </default>
+      </users>
+    </clickhouse>

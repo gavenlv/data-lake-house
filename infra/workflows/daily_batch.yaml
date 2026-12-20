@@ -1,0 +1,53 @@
+# Cloud Workflows：提交 Dataproc Serverless PySpark 批处理，并轮询直到完成。
+# 入参（由 Cloud Scheduler 或 `gcloud workflows run --data` 传入）：
+#   project_id, region, runtime_version, runtime_service_account,
+#   main_python_file_uri, batch_args, properties
+main:
+  params: [args]
+  steps:
+    - init:
+        assign:
+          - project_id: ${args.project_id}
+          - region: ${args.region}
+          - runtime_version: ${args.runtime_version}
+          - runtime_service_account: ${args.runtime_service_account}
+          - main_python_file_uri: ${args.main_python_file_uri}
+          - batch_args: ${default(args.batch_args, [])}
+          - properties: ${default(args.properties, {})}
+    - submit_batch:
+        call: googleapis.dataproc.v1.projects.locations.batches.create
+        args:
+          parent: ${"projects/" + project_id + "/locations/" + region}
+          body:
+            pysparkBatch:
+              mainPythonFileUri: ${main_python_file_uri}
+              args: ${batch_args}
+            runtimeConfig:
+              version: ${runtime_version}
+              properties: ${properties}
+            environmentConfig:
+              execution:
+                serviceAccount: ${runtime_service_account}
+        result: operation
+    - poll_operation:
+        call: googleapis.dataproc.v1.projects.locations.operations.get
+        args:
+          name: ${operation.name}
+        result: op
+    - is_done:
+        switch:
+          - condition: ${default(op.done, false)}
+            next: check_error
+        next: wait
+    - wait:
+        call: sys.sleep
+        args:
+          seconds: 30
+        next: poll_operation
+    - check_error:
+        switch:
+          - condition: ${default(op.error, null) != null}
+            raise: ${op.error}
+        next: succeeded
+    - succeeded:
+        return: ${"Dataproc batch finished: " + operation.name}

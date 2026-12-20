@@ -1,0 +1,186 @@
+{{- $fullname := include "clickhouse.fullname" . -}}
+{{- $serverReplicas := mul (int .Values.server.shards) (int .Values.server.replicas) -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-server-headless
+  labels:
+    {{- include "clickhouse.labels" (dict "chart" .Chart "name" .Chart.Name "release" .Release.Name "releaseService" .Release.Service "component" "server") | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: http
+      port: 8123
+      targetPort: 8123
+    - name: native
+      port: 9000
+      targetPort: 9000
+  selector:
+    {{- include "clickhouse.selectorLabels" (dict "name" .Chart.Name "release" .Release.Name "component" "server") | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "clickhouse.labels" (dict "chart" .Chart "name" .Chart.Name "release" .Release.Name "releaseService" .Release.Service "component" "server") | nindent 4 }}
+  {{- if or (and (eq .Values.server.service.type "LoadBalancer") .Values.server.service.internal) .Values.server.service.annotations }}
+  annotations:
+    {{- if and (eq .Values.server.service.type "LoadBalancer") .Values.server.service.internal }}
+    # GKE Internal LoadBalancer：同一 VPC 内的 Dataflow worker 可访问，公网不可达
+    networking.gke.io/load-balancer-type: Internal
+    {{- end }}
+    {{- with .Values.server.service.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  type: {{ .Values.server.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.server.service.httpPort }}
+      targetPort: 8123
+    - name: native
+      port: {{ .Values.server.service.nativePort }}
+      targetPort: 9000
+  selector:
+    {{- include "clickhouse.selectorLabels" (dict "name" .Chart.Name "release" .Release.Name "component" "server") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $fullname }}-server
+  labels:
+    {{- include "clickhouse.labels" (dict "chart" .Chart "name" .Chart.Name "release" .Release.Name "releaseService" .Release.Service "component" "server") | nindent 4 }}
+spec:
+  serviceName: {{ $fullname }}-server-headless
+  replicas: {{ $serverReplicas }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "clickhouse.selectorLabels" (dict "name" .Chart.Name "release" .Release.Name "component" "server") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "clickhouse.selectorLabels" (dict "name" .Chart.Name "release" .Release.Name "component" "server") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap-server.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "clickhouse.serviceAccountName" . }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: clickhouse
+          image: {{ include "clickhouse.serverImage" . }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - bash
+            - -c
+            - |
+              set -euo pipefail
+              ORDINAL="${HOSTNAME##*-}"
+              export CH_SHARD="$((ORDINAL / ${CH_REPLICAS:-1}))"
+              export CH_REPLICA="$((ORDINAL % ${CH_REPLICAS:-1}))"
+              exec /entrypoint.sh clickhouse-server
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: CH_REPLICAS
+              value: "{{ .Values.server.replicas }}"
+            - name: CH_LAKEHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.server.password.existingSecret }}
+                  key: {{ .Values.server.password.key }}
+          ports:
+            - name: http
+              containerPort: 8123
+            - name: native
+              containerPort: 9000
+            - name: interserver
+              containerPort: 9009
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            exec:
+              command:
+                - bash
+                - -c
+                - clickhouse-client --user {{ .Values.server.password.user }} --password "$CH_LAKEHOUSE_PASSWORD" --query "SELECT 1"
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - bash
+                - -c
+                - clickhouse-client --user {{ .Values.server.password.user }} --password "$CH_LAKEHOUSE_PASSWORD" --query "SELECT 1"
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/clickhouse-server/config.d/lakehouse.xml
+              subPath: config.xml
+              readOnly: true
+            - name: config
+              mountPath: /etc/clickhouse-server/users.d/lakehouse.xml
+              subPath: users-lakehouse.xml
+              readOnly: true
+            - name: config
+              mountPath: /etc/clickhouse-server/users.d/default.xml
+              subPath: users-default.xml
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/clickhouse
+            - name: logs
+              mountPath: /var/log/clickhouse-server
+            - name: run
+              mountPath: /var/run/clickhouse-server
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullname }}-server-config
+        - name: logs
+          emptyDir: {}
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: {{ .Values.server.storageClassName }}
+        resources:
+          requests:
+            storage: {{ .Values.server.storage }}

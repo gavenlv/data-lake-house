@@ -1,0 +1,6 @@
+apiVersion: v2
+name: clickhouse
+description: Hardened ClickHouse cluster (Keeper + replicated server) for the lakehouse real-time serving layer
+type: application
+version: 0.1.0
+appVersion: "26.3"

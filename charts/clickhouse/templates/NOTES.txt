@@ -1,0 +1,16 @@
+ClickHouse 已部署到命名空间 {{ .Release.Namespace }}。
+
+查看状态：
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+
+初始化库表（在仓库根目录）：
+  make ddl
+
+集群内访问（HTTP）：
+  kubectl -n {{ .Release.Namespace }} run ch-cli --rm -it --restart=Never \
+    --image={{ include "clickhouse.serverImage" . }} -- \
+    clickhouse-client --host {{ include "clickhouse.fullname" . }} --port 9000 \
+    --user {{ .Values.server.password.user }} --password "$CH_LAKEHOUSE_PASSWORD"
+
+Dataflow worker 通过 Internal LoadBalancer 访问：
+  kubectl -n {{ .Release.Namespace }} get svc {{ include "clickhouse.fullname" . }}

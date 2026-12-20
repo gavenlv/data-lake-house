@@ -1,0 +1,81 @@
+# 官方镜像；生产环境请先执行 `make pin-images` 把 digest 写入下方字段，
+# 并通过 Artifact Analysis 扫描后再部署。
+image:
+  repository: clickhouse/clickhouse-server
+  tag: "26.3"
+  digest: ""
+
+keeper:
+  image:
+    repository: clickhouse/clickhouse-keeper
+    tag: "26.3"
+    digest: ""
+  # 开发默认 1 副本；生产请设为 3 以容忍单节点故障
+  replicas: 1
+  storage: 10Gi
+  storageClassName: premium-rwo
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+server:
+  # 总 Pod 数 = shards * replicas，使用 ReplicatedReplacingMergeTree + Distributed 表
+  shards: 1
+  # 开发默认 1；生产建议 shards=2, replicas=2
+  replicas: 1
+  storage: 100Gi
+  storageClassName: premium-rwo
+  resources:
+    requests:
+      cpu: "1"
+      memory: 4Gi
+    limits:
+      cpu: "3"
+      memory: 12Gi
+  password:
+    # 由 `make secrets` 从 Secret Manager 同步生成，chart 不保存明文密码
+    existingSecret: clickhouse-credentials
+    key: password
+    user: lakehouse
+  service:
+    # Dataflow worker 位于同一 VPC，需要 Internal LoadBalancer 才能访问；
+    # 若只在集群内访问可改为 ClusterIP 以省去 ILB 费用。
+    type: LoadBalancer
+    internal: true
+    httpPort: 8123
+    nativePort: 9000
+    annotations: {}
+  podDisruptionBudget:
+    enabled: false
+    minAvailable: 1
+
+serviceAccount:
+  create: true
+  # 与 Terraform 中 Workload Identity 绑定保持一致：<namespace>/<name>
+  name: clickhouse
+  # 由 Makefile 注入：lakehouse-clickhouse@<project>.iam.gserviceaccount.com
+  gcpServiceAccount: ""
+
+networkPolicy:
+  enabled: true
+  # 仅允许 VPC 内部网段访问 ClickHouse 服务端口
+  allowedCidr: 10.0.0.0/8
+
+# 与 Terraform 中 clickhouse 专用节点池的污点保持一致
+nodeSelector:
+  workload: clickhouse
+
+tolerations:
+  - key: workload
+    operator: Equal
+    value: clickhouse
+    effect: NoSchedule
+
+# 允许调整 ClickHouse 实例类型名（与 cluster 名保持一致）
+clusterName: lakehouse
+
+podAnnotations: {}

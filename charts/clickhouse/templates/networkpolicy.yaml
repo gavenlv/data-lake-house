@@ -1,0 +1,62 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $fullname := include "clickhouse.fullname" . -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-server
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "clickhouse.selectorLabels" (dict "name" .Chart.Name "release" .Release.Name "component" "server") | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    # 集群内 ClickHouse 组件之间（复制、分布式查询）
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .Chart.Name }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - protocol: TCP
+          port: 8123
+        - protocol: TCP
+          port: 9000
+        - protocol: TCP
+          port: 9009
+        - protocol: TCP
+          port: 9010
+    # VPC 内部（Dataflow worker、堡垒机、BI 等）
+    - from:
+        - ipBlock:
+            cidr: {{ .Values.networkPolicy.allowedCidr }}
+      ports:
+        - protocol: TCP
+          port: 8123
+        - protocol: TCP
+          port: 9000
+        - protocol: TCP
+          port: 9009
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-keeper
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "clickhouse.selectorLabels" (dict "name" .Chart.Name "release" .Release.Name "component" "keeper") | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .Chart.Name }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - protocol: TCP
+          port: 9181
+        - protocol: TCP
+          port: 9234
+{{- end }}

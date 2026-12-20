@@ -1,0 +1,42 @@
+{{- $fullname := include "clickhouse.fullname" . -}}
+{{- $replicas := int .Values.keeper.replicas -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-keeper-config
+  labels:
+    {{- include "clickhouse.labels" (dict "chart" .Chart "name" .Chart.Name "release" .Release.Name "releaseService" .Release.Service "component" "keeper") | nindent 4 }}
+data:
+{{- range $i := until $replicas }}
+  {{ $fullname }}-keeper-{{ $i }}: |
+    <clickhouse>
+      <listen_host>0.0.0.0</listen_host>
+      <logger>
+        <level>information</level>
+        <log>/var/log/clickhouse-keeper/clickhouse-keeper.log</log>
+        <errorlog>/var/log/clickhouse-keeper/clickhouse-keeper.err.log</errorlog>
+        <size>100M</size>
+        <count>3</count>
+      </logger>
+      <keeper_server>
+        <tcp_port>9181</tcp_port>
+        <server_id>{{ add $i 1 }}</server_id>
+        <log_storage_path>/var/lib/clickhouse/coordination/log</log_storage_path>
+        <snapshot_storage_path>/var/lib/clickhouse/coordination/snapshots</snapshot_storage_path>
+        <coordination_settings>
+          <operation_timeout_ms>10000</operation_timeout_ms>
+          <session_timeout_ms>30000</session_timeout_ms>
+          <raft_logs_level>warning</raft_logs_level>
+        </coordination_settings>
+        <raft_configuration>
+          {{- range $j := until $replicas }}
+          <server>
+            <id>{{ add $j 1 }}</id>
+            <hostname>{{ $fullname }}-keeper-{{ $j }}.{{ $fullname }}-keeper-headless.{{ $.Release.Namespace }}.svc.cluster.local</hostname>
+            <port>9234</port>
+          </server>
+          {{- end }}
+        </raft_configuration>
+      </keeper_server>
+    </clickhouse>
+{{- end }}

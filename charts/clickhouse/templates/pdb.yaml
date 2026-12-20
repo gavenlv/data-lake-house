@@ -1,0 +1,14 @@
+{{- if .Values.server.podDisruptionBudget.enabled }}
+{{- $fullname := include "clickhouse.fullname" . -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $fullname }}-server
+  labels:
+    {{- include "clickhouse.labels" (dict "chart" .Chart "name" .Chart.Name "release" .Release.Name "releaseService" .Release.Service "component" "server") | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.server.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "clickhouse.selectorLabels" (dict "name" .Chart.Name "release" .Release.Name "component" "server") | nindent 6 }}
+{{- end }}

@@ -1,0 +1,13 @@
+# 复制为 terraform.tfvars 并修改
+project_id  = "your-gcp-project-id"
+region      = "asia-east1"
+zone        = "asia-east1-a"
+environment = "dev"
+
+# 生产环境请收紧控制面访问网段
+# master_authorized_cidrs = ["203.0.113.10/32"]
+
+# 成本相关默认值（可按需调整）
+# general_spot        = true
+# clickhouse_min_nodes = 1
+# clickhouse_max_nodes = 3
