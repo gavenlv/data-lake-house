@@ -1,3 +1,6 @@
+# 开发/默认 values。生产请叠加 values-prod.yaml：
+#   helm upgrade --install clickhouse charts/clickhouse -n lakehouse -f charts/clickhouse/values-prod.yaml
+#
 # 官方镜像；生产环境请先执行 `make pin-images` 把 digest 写入下方字段，
 # 并通过 Artifact Analysis 扫描后再部署。
 image:
@@ -14,6 +17,12 @@ keeper:
   replicas: 1
   storage: 10Gi
   storageClassName: premium-rwo
+  terminationGracePeriodSeconds: 60
+  priorityClassName: ""
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
   resources:
     requests:
       cpu: 200m
@@ -29,6 +38,12 @@ server:
   replicas: 1
   storage: 100Gi
   storageClassName: premium-rwo
+  terminationGracePeriodSeconds: 180
+  priorityClassName: ""
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
   resources:
     requests:
       cpu: "1"
@@ -36,11 +51,28 @@ server:
     limits:
       cpu: "3"
       memory: 12Gi
-  password:
-    # 由 `make secrets` 从 Secret Manager 同步生成，chart 不保存明文密码
+
+  # 认证：Secret 由 `make secrets` 从 Secret Manager 同步生成，chart 不保存明文密码。
+  # writer 账号供 Dataflow 写入与运维使用；reader 账号为只读 profile，供 BI / 临时查询使用。
+  auth:
     existingSecret: clickhouse-credentials
-    key: password
-    user: lakehouse
+    writer:
+      user: lakehouse
+      passwordKey: password
+    reader:
+      user: reader
+      passwordKey: reader_password
+
+  metrics:
+    enabled: true
+    port: 9363
+    # GKE Managed Service for Prometheus 通过 PodMonitoring 抓取；
+    # 生产 overlay 已开启；需集群启用 managed collection（Terraform 默认开启）。
+    podMonitoring:
+      enabled: false
+      interval: 30s
+      scrapeTimeout: 10s
+
   service:
     # Dataflow worker 位于同一 VPC，需要 Internal LoadBalancer 才能访问；
     # 若只在集群内访问可改为 ClusterIP 以省去 ILB 费用。
@@ -49,6 +81,8 @@ server:
     httpPort: 8123
     nativePort: 9000
     annotations: {}
+    # 可选的客户端来源网段限制（例如只允许 GKE 子网与 Dataflow 子网）
+    loadBalancerSourceRanges: []
   podDisruptionBudget:
     enabled: false
     minAvailable: 1

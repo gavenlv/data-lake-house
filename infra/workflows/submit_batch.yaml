@@ -1,4 +1,5 @@
 # Cloud Workflows：提交 Dataproc Serverless PySpark 批处理，并轮询直到完成。
+# 同一个工作流被每日入湖（bronze_to_iceberg.py）与每周维护（iceberg_maintenance.py）复用。
 # 入参（由 Cloud Scheduler 或 `gcloud workflows run --data` 传入）：
 #   project_id, region, runtime_version, runtime_service_account,
 #   main_python_file_uri, batch_args, properties

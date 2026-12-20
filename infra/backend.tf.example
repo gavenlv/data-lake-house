@@ -1,0 +1,11 @@
+# 生产环境请把 Terraform state 放到 GCS 远端并启用状态锁：
+#   1) gsutil mb -l asia-east1 gs://<your-tfstate-bucket>
+#   2) gsutil versioning set on gs://<your-tfstate-bucket>
+#   3) 复制本文件为 backend.tf 并替换 bucket
+#   4) cd infra && terraform init -migrate-state
+terraform {
+  backend "gcs" {
+    bucket = "<your-tfstate-bucket>"
+    prefix = "data-lake-house"
+  }
+}

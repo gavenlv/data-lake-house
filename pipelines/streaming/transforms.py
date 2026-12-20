@@ -16,6 +16,12 @@ REQUIRED_FIELDS = ("event_id", "event_type", "ts")
 DEFAULT_SOURCE = "unknown"
 DEFAULT_CLICKHOUSE_SHARDS = 64
 
+# 字段长度上限：避免超长 key / 超大 payload 写入 ClickHouse 排序键与 bronze 文件
+MAX_EVENT_ID_LENGTH = 256
+MAX_EVENT_TYPE_LENGTH = 128
+MAX_SOURCE_LENGTH = 64
+MAX_PAYLOAD_BYTES = 1_000_000
+
 # 1973-03 之后的毫秒时间戳都大于 1e11；秒级时间戳要到公元 5138 年才会超过它
 _EPOCH_MS_THRESHOLD = 1e11
 
@@ -77,11 +83,15 @@ def parse_event(raw: bytes | bytearray | str) -> dict:
     event_id = str(event_id).strip()
     if not event_id:
         raise ParseError("event_id is empty")
+    if len(event_id) > MAX_EVENT_ID_LENGTH:
+        raise ParseError(f"event_id exceeds {MAX_EVENT_ID_LENGTH} characters")
 
     event_type = obj["event_type"]
     if not isinstance(event_type, str) or not event_type.strip():
         raise ParseError("event_type must be a non-empty string")
     event_type = event_type.strip()
+    if len(event_type) > MAX_EVENT_TYPE_LENGTH:
+        raise ParseError(f"event_type exceeds {MAX_EVENT_TYPE_LENGTH} characters")
 
     source = obj.get("source")
     if source is None:
@@ -89,6 +99,8 @@ def parse_event(raw: bytes | bytearray | str) -> dict:
     elif not isinstance(source, str):
         raise ParseError("source must be a string")
     source = source.strip() or DEFAULT_SOURCE
+    if len(source) > MAX_SOURCE_LENGTH:
+        raise ParseError(f"source exceeds {MAX_SOURCE_LENGTH} characters")
 
     payload = obj.get("payload")
     if payload is None:
@@ -99,6 +111,8 @@ def parse_event(raw: bytes | bytearray | str) -> dict:
         payload_str = json.dumps(
             payload, separators=(",", ":"), ensure_ascii=False, sort_keys=True
         )
+    if len(payload_str.encode("utf-8")) > MAX_PAYLOAD_BYTES:
+        raise ParseError(f"payload exceeds {MAX_PAYLOAD_BYTES} bytes")
 
     return {
         "event_id": event_id,

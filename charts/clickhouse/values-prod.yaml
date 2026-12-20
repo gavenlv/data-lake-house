@@ -1,0 +1,41 @@
+# 生产 overlay：helm upgrade --install clickhouse charts/clickhouse \
+#   -n lakehouse -f charts/clickhouse/values-prod.yaml \
+#   --set serviceAccount.gcpServiceAccount=lakehouse-clickhouse@<project>.iam.gserviceaccount.com
+#
+# 规格为 2 shard x 2 replica = 4 个 ClickHouse Pod + 3 个 Keeper Pod。
+# 请结合数据量调整 storage / resources / clickhouse 节点池规模。
+
+keeper:
+  replicas: 3
+  storage: 20Gi
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+
+server:
+  shards: 2
+  replicas: 2
+  storage: 500Gi
+  resources:
+    requests:
+      cpu: "2"
+      memory: 8Gi
+    limits:
+      cpu: "6"
+      memory: 24Gi
+  service:
+    loadBalancerSourceRanges:
+      - 10.0.0.0/8
+  podDisruptionBudget:
+    enabled: true
+    # 4 个 server Pod 允许同时驱逐 2 个（每个 shard 至少保留 1 个副本在线）
+    minAvailable: 2
+  metrics:
+    podMonitoring:
+      enabled: true
+      interval: 30s
+      scrapeTimeout: 10s

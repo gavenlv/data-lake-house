@@ -11,7 +11,7 @@ resource "google_container_cluster" "lakehouse" {
 
   remove_default_node_pool = true
   initial_node_count       = 1
-  deletion_protection      = false
+  deletion_protection      = var.deletion_protection
   enable_shielded_nodes    = true
 
   release_channel {
@@ -41,6 +41,27 @@ resource "google_container_cluster" "lakehouse" {
   ip_allocation_policy {
     cluster_secondary_range_name  = "pods"
     services_secondary_range_name = "services"
+  }
+
+  # 节点自动升级只发生在维护窗口内，避免业务高峰被抢占
+  maintenance_policy {
+    daily_maintenance_window {
+      start_time = var.maintenance_window_start
+    }
+  }
+
+  # GCP Managed Service for Prometheus：PodMonitoring 通过 managed collection 抓取 ClickHouse 指标
+  monitoring_config {
+    managed_prometheus {
+      enabled = true
+    }
+  }
+
+  dynamic "binary_authorization" {
+    for_each = var.enable_binary_authorization ? [1] : []
+    content {
+      evaluation_mode = "PROJECT_SINGLETON_POLICY_ENFORCE"
+    }
   }
 
   resource_labels = var.labels
@@ -83,6 +104,12 @@ resource "google_container_node_pool" "general" {
   management {
     auto_repair  = true
     auto_upgrade = true
+  }
+
+  upgrade_settings {
+    strategy        = "SURGE"
+    max_surge       = 1
+    max_unavailable = 0
   }
 }
 
@@ -129,5 +156,12 @@ resource "google_container_node_pool" "clickhouse" {
   management {
     auto_repair  = true
     auto_upgrade = true
+  }
+
+  # 一次只滚动替换一个节点，保证 ClickHouse 多副本时始终有副本在线
+  upgrade_settings {
+    strategy        = "SURGE"
+    max_surge       = 1
+    max_unavailable = 0
   }
 }

@@ -37,6 +37,10 @@ metadata:
   {{- end }}
 spec:
   type: {{ .Values.server.service.type }}
+  {{- with .Values.server.service.loadBalancerSourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   ports:
     - name: http
       port: {{ .Values.server.service.httpPort }}
@@ -71,6 +75,21 @@ spec:
         {{- end }}
     spec:
       serviceAccountName: {{ include "clickhouse.serviceAccountName" . }}
+      terminationGracePeriodSeconds: {{ .Values.server.terminationGracePeriodSeconds }}
+      {{- with .Values.server.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.server.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- range . }}
+        - maxSkew: {{ .maxSkew }}
+          topologyKey: {{ .topologyKey }}
+          whenUnsatisfiable: {{ .whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "clickhouse.selectorLabels" (dict "name" $.Chart.Name "release" $.Release.Name "component" "server") | nindent 14 }}
+        {{- end }}
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -106,11 +125,16 @@ spec:
                   fieldPath: metadata.name
             - name: CH_REPLICAS
               value: "{{ .Values.server.replicas }}"
-            - name: CH_LAKEHOUSE_PASSWORD
+            - name: CH_WRITER_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.server.password.existingSecret }}
-                  key: {{ .Values.server.password.key }}
+                  name: {{ .Values.server.auth.existingSecret }}
+                  key: {{ .Values.server.auth.writer.passwordKey }}
+            - name: CH_READER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.server.auth.existingSecret }}
+                  key: {{ .Values.server.auth.reader.passwordKey }}
           ports:
             - name: http
               containerPort: 8123
@@ -118,6 +142,10 @@ spec:
               containerPort: 9000
             - name: interserver
               containerPort: 9009
+            {{- if .Values.server.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.server.metrics.port }}
+            {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -128,7 +156,7 @@ spec:
               command:
                 - bash
                 - -c
-                - clickhouse-client --user {{ .Values.server.password.user }} --password "$CH_LAKEHOUSE_PASSWORD" --query "SELECT 1"
+                - clickhouse-client --user {{ .Values.server.auth.writer.user }} --password "$CH_WRITER_PASSWORD" --query "SELECT 1"
             initialDelaySeconds: 15
             periodSeconds: 10
             timeoutSeconds: 5
@@ -137,7 +165,7 @@ spec:
               command:
                 - bash
                 - -c
-                - clickhouse-client --user {{ .Values.server.password.user }} --password "$CH_LAKEHOUSE_PASSWORD" --query "SELECT 1"
+                - clickhouse-client --user {{ .Values.server.auth.writer.user }} --password "$CH_WRITER_PASSWORD" --query "SELECT 1"
             initialDelaySeconds: 60
             periodSeconds: 20
             timeoutSeconds: 5

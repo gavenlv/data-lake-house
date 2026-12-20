@@ -24,7 +24,9 @@ locals {
   topic_events      = "${local.name_prefix}-events-raw"
   topic_dlq         = "${local.name_prefix}-events-dlq"
   subscription      = "${local.name_prefix}-events-stream"
-  clickhouse_secret = "${local.name_prefix}-clickhouse-password"
+  subscription_dlq  = "${local.name_prefix}-events-dlq-sub"
+  clickhouse_secret        = "${local.name_prefix}-clickhouse-password"
+  clickhouse_reader_secret = "${local.name_prefix}-clickhouse-reader-password"
 }
 
 resource "google_project_service" "apis" {

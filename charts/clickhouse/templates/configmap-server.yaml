@@ -14,6 +14,17 @@ data:
     <clickhouse>
       <listen_host>0.0.0.0</listen_host>
       <max_server_memory_usage_to_ram_ratio>0.8</max_server_memory_usage_to_ram_ratio>
+      {{- if .Values.server.metrics.enabled }}
+      <prometheus>
+        <port>{{ .Values.server.metrics.port }}</port>
+        <endpoint>/metrics</endpoint>
+        <metrics>true</metrics>
+        <asynchronous_metrics>true</asynchronous_metrics>
+        <events>true</events>
+        <errors>true</errors>
+        <histograms>true</histograms>
+      </prometheus>
+      {{- end }}
       <remote_servers>
         <{{ .Values.clusterName }}>
           {{- range $shard := until $shards }}
@@ -48,19 +59,33 @@ data:
       </distributed_ddl>
     </clickhouse>
 
-  # 业务用户：密码只从容器环境变量注入（来源 Kubernetes Secret）
+  # 业务账号：密码只从容器环境变量注入（来源 Kubernetes Secret）
   users-lakehouse.xml: |
     <clickhouse>
+      <profiles>
+        <readonly>
+          <readonly>1</readonly>
+        </readonly>
+      </profiles>
       <users>
-        <{{ .Values.server.password.user }}>
-          <password from_env="CH_LAKEHOUSE_PASSWORD"/>
+        <{{ .Values.server.auth.writer.user }}>
+          <password from_env="CH_WRITER_PASSWORD"/>
           <networks>
             <ip>::/0</ip>
           </networks>
           <profile>default</profile>
           <quota>default</quota>
           <access_management>0</access_management>
-        </{{ .Values.server.password.user }}>
+        </{{ .Values.server.auth.writer.user }}>
+        <{{ .Values.server.auth.reader.user }}>
+          <password from_env="CH_READER_PASSWORD"/>
+          <networks>
+            <ip>::/0</ip>
+          </networks>
+          <profile>readonly</profile>
+          <quota>default</quota>
+          <access_management>0</access_management>
+        </{{ .Values.server.auth.reader.user }}>
       </users>
     </clickhouse>
 

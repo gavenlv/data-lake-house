@@ -1,0 +1,18 @@
+{{- if and .Values.server.metrics.enabled .Values.server.metrics.podMonitoring.enabled }}
+{{- $fullname := include "clickhouse.fullname" . -}}
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: {{ $fullname }}-server
+  labels:
+    {{- include "clickhouse.labels" (dict "chart" .Chart "name" .Chart.Name "release" .Release.Name "releaseService" .Release.Service "component" "server") | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "clickhouse.selectorLabels" (dict "name" .Chart.Name "release" .Release.Name "component" "server") | nindent 6 }}
+  endpoints:
+    - port: {{ .Values.server.metrics.port }}
+      interval: {{ .Values.server.metrics.podMonitoring.interval }}
+      path: /metrics
+      timeout: {{ .Values.server.metrics.podMonitoring.scrapeTimeout }}
+{{- end }}

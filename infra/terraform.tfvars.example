@@ -2,12 +2,33 @@
 project_id  = "your-gcp-project-id"
 region      = "asia-east1"
 zone        = "asia-east1-a"
-environment = "dev"
+environment = "prod"
 
-# 生产环境请收紧控制面访问网段
-# master_authorized_cidrs = ["203.0.113.10/32"]
+# --- 生产必改项 -------------------------------------------------------------
+# 收紧 GKE 控制面访问网段（办公网/VPN 出口 IP）
+master_authorized_cidrs = ["203.0.113.10/32"]
 
-# 成本相关默认值（可按需调整）
-# general_spot        = true
-# clickhouse_min_nodes = 1
-# clickhouse_max_nodes = 3
+# 生产开启删除保护；销毁前需手动改回 false
+deletion_protection = true
+
+# 镜像签名策略接入后开启 Binary Authorization
+enable_binary_authorization = false
+
+# Cloud Monitoring 告警通知渠道（如 email / PagerDuty channel ID）
+alert_notification_channel_ids = []
+
+# --- 容量与成本 -------------------------------------------------------------
+# GKE 节点池：ClickHouse 至少 2 个节点以配合多副本与拓扑分布
+# clickhouse_min_nodes = 2
+# clickhouse_max_nodes = 4
+# clickhouse_machine_type = "n2-standard-8"
+
+# 通用节点池生产建议关闭 Spot
+# general_spot = false
+
+# 批处理调度（UTC）
+# batch_schedule               = "15 2 * * *"
+# weekly_maintenance_schedule  = "0 3 * * 0"
+# batch_lookback_hours         = 24
+# iceberg_retain_days          = 7
+# iceberg_retain_last_snapshots = 5

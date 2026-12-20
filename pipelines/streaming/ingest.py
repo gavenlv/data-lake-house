@@ -116,7 +116,14 @@ class ClickHouseWriter(beam.DoFn):
             for event in events
         ]
         if rows:
-            self._client.insert(self._table, rows, column_names=CLICKHOUSE_COLUMNS)
+            # insert_distributed_sync=1：等待数据写入所有 shard 后再确认，
+            # 保证批次返回后立即可查；事件量很大时可改为异步分布式写入。
+            self._client.insert(
+                self._table,
+                rows,
+                column_names=CLICKHOUSE_COLUMNS,
+                settings={"insert_distributed_sync": 1},
+            )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -145,6 +152,11 @@ def run(argv=None):
     known_args, pipeline_args = build_parser().parse_known_args(argv)
     options = PipelineOptions(pipeline_args)
     options.view_as(StandardOptions).streaming = True
+
+    if not known_args.clickhouse_secret and not known_args.clickhouse_password:
+        raise SystemExit(
+            "必须提供 --clickhouse_secret（推荐）或仅用于本地调试的 --clickhouse_password"
+        )
 
     project = known_args.clickhouse_project or options.view_as(GoogleCloudOptions).project or ""
 

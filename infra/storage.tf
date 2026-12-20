@@ -85,3 +85,17 @@ resource "google_secret_manager_secret" "clickhouse_password" {
 
   depends_on = [google_project_service.apis]
 }
+
+# 只读账号密码，供 BI / 临时查询使用，与写入账号隔离
+resource "google_secret_manager_secret" "clickhouse_reader_password" {
+  project   = var.project_id
+  secret_id = local.clickhouse_reader_secret
+
+  replication {
+    auto {}
+  }
+
+  labels = var.labels
+
+  depends_on = [google_project_service.apis]
+}

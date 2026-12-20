@@ -49,8 +49,18 @@ output "batch_service_account" {
 }
 
 output "clickhouse_secret_id" {
-  description = "ClickHouse 密码的 Secret Manager secret ID"
+  description = "ClickHouse 写入账号密码的 Secret Manager secret ID"
   value       = google_secret_manager_secret.clickhouse_password.secret_id
+}
+
+output "clickhouse_reader_secret_id" {
+  description = "ClickHouse 只读账号密码的 Secret Manager secret ID"
+  value       = google_secret_manager_secret.clickhouse_reader_password.secret_id
+}
+
+output "dlq_subscription" {
+  description = "死信队列订阅（排障回放/告警）"
+  value       = google_pubsub_subscription.events_dlq.id
 }
 
 output "clickhouse_gcp_service_account" {
@@ -69,6 +79,6 @@ output "artifact_registry_repository" {
 }
 
 output "workflow_name" {
-  description = "每日批处理 workflow 名"
-  value       = google_workflows_workflow.daily_batch.name
+  description = "Spark 批处理 workflow 名（每日入湖 + 每周维护复用）"
+  value       = google_workflows_workflow.spark_batch.name
 }

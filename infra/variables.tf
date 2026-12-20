@@ -160,3 +160,55 @@ variable "labels" {
     app = "lakehouse"
   }
 }
+
+# ---------------------------------------------------------------------------
+# 生产化选项
+# ---------------------------------------------------------------------------
+
+variable "deletion_protection" {
+  description = "GKE 集群删除保护；生产环境必须为 true"
+  type        = bool
+  default     = false
+}
+
+variable "enable_binary_authorization" {
+  description = "开启 GKE Binary Authorization（项目单例策略强制校验镜像签名/证明）"
+  type        = bool
+  default     = false
+}
+
+variable "maintenance_window_start" {
+  description = "GKE 每日维护窗口开始时间（UTC，HH:MM），节点自动升级只在该窗口内进行"
+  type        = string
+  default     = "18:00"
+}
+
+variable "weekly_maintenance_schedule" {
+  description = "每周 Iceberg 维护任务调度（cron，UTC）"
+  type        = string
+  default     = "0 3 * * 0"
+}
+
+variable "iceberg_retain_days" {
+  description = "Iceberg 过期快照保留天数（expire_snapshots older_than）"
+  type        = number
+  default     = 7
+}
+
+variable "iceberg_retain_last_snapshots" {
+  description = "每个 Iceberg 表至少保留的最近快照数"
+  type        = number
+  default     = 5
+}
+
+variable "alert_notification_channel_ids" {
+  description = "Cloud Monitoring 告警通知渠道 ID 列表（留空则仅生成告警策略，不发通知）"
+  type        = list(string)
+  default     = []
+}
+
+variable "stream_backlog_alert_threshold" {
+  description = "流式订阅积压告警阈值（未确认消息数）"
+  type        = number
+  default     = 10000
+}

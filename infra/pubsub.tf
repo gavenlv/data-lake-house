@@ -14,6 +14,21 @@ resource "google_pubsub_topic" "events_dlq" {
   depends_on = [google_project_service.apis]
 }
 
+# DLQ 订阅：用于排障回放与告警，保留 7 天
+resource "google_pubsub_subscription" "events_dlq" {
+  project = var.project_id
+  name    = local.subscription_dlq
+  topic   = google_pubsub_topic.events_dlq.id
+  labels  = var.labels
+
+  ack_deadline_seconds       = 60
+  message_retention_duration = "604800s"
+
+  expiration_policy {
+    ttl = ""
+  }
+}
+
 resource "google_pubsub_subscription" "events_stream" {
   project = var.project_id
   name    = local.subscription

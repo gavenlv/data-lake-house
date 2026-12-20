@@ -122,12 +122,13 @@ def main(argv=None):
         staged_df = dedupe_batch(raw_df)
         staged_df.createOrReplaceTempView("staged_events")
 
+        # 只有来源记录更新（ts 不早于目标）才覆盖，避免并发/重跑把新数据回退成旧数据
         spark.sql(
             f"""
             MERGE INTO {args.table} AS target
             USING staged_events AS source
             ON target.event_id = source.event_id
-            WHEN MATCHED THEN UPDATE SET *
+            WHEN MATCHED AND source.ts >= target.ts THEN UPDATE SET *
             WHEN NOT MATCHED THEN INSERT *
             """
         )

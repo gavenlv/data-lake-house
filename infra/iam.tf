@@ -141,6 +141,13 @@ resource "google_project_iam_member" "orchestrator_dataproc_editor" {
   member  = local.sa_orchestrator
 }
 
+# 提交批处理时需要校验 mainPythonFileUri 可读
+resource "google_storage_bucket_iam_member" "orchestrator_bucket_viewer" {
+  bucket = google_storage_bucket.lake.name
+  role   = "roles/storage.objectViewer"
+  member = local.sa_orchestrator
+}
+
 resource "google_service_account_iam_member" "orchestrator_acts_as_batch" {
   service_account_id = google_service_account.batch.name
   role               = "roles/iam.serviceAccountUser"
